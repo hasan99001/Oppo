@@ -14,8 +14,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Unzip project
-        run: unzip -q appo-v0.10.zip
+      - name: Unzip project and find its folder
+        run: |
+          ZIP=$(ls *.zip | head -1)
+          echo "ZIP ফাইল: $ZIP"
+          unzip -q "$ZIP" -d project
+          SETTINGS=$(find project -name settings.gradle.kts -not -path "*/build/*" | head -1)
+          if [ -z "$SETTINGS" ]; then
+            echo "::error::ZIP-এর ভেতরে settings.gradle.kts পাওয়া যায়নি"
+            exit 1
+          fi
+          ROOT=$(dirname "$SETTINGS")
+          echo "প্রজেক্ট ফোল্ডার: $ROOT"
+          echo "PROJECT_ROOT=$ROOT" >> "$GITHUB_ENV"
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
@@ -37,16 +48,16 @@ jobs:
           gradle-version: "8.9"
 
       - name: Unit tests
-        working-directory: ultron-v10
+        working-directory: ${{ env.PROJECT_ROOT }}
         run: gradle :app:testDebugUnitTest --no-daemon
 
       - name: Build debug APK
-        working-directory: ultron-v10
+        working-directory: ${{ env.PROJECT_ROOT }}
         run: gradle :app:assembleDebug --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: ULTRON-debug-APK
-          path: ultron-v10/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.PROJECT_ROOT }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
