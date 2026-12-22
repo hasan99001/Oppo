@@ -1,9 +1,12 @@
-name: Build ULTRON APK
+name: Build HASAN AI APK
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -12,40 +15,64 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
-      - name: Unzip project and find its folder
+      - name: Find and unzip project
+        shell: bash
         run: |
-          ZIP=$(ls *.zip | head -1)
-          echo "ZIP ফাইল: $ZIP"
-          unzip -q "$ZIP" -d project
-          SETTINGS=$(find project -name settings.gradle.kts -not -path "*/build/*" | head -1)
-          if [ -z "$SETTINGS" ]; then
-            echo "::error::ZIP-এর ভেতরে settings.gradle.kts পাওয়া যায়নি"
+          set -e
+
+          ZIP=$(find . -maxdepth 1 -name "*.zip" -print -quit)
+
+          if [ -z "$ZIP" ]; then
+            echo "::error::Repository root-এ ZIP ফাইল পাওয়া যায়নি"
             exit 1
           fi
+
+          echo "ZIP ফাইল: $ZIP"
+          mkdir -p project
+          unzip -q "$ZIP" -d project
+
+          SETTINGS=$(find project -name settings.gradle.kts \
+            -not -path "*/build/*" -print -quit)
+
+          if [ -z "$SETTINGS" ]; then
+            SETTINGS=$(find project -name settings.gradle \
+              -not -path "*/build/*" -print -quit)
+          fi
+
+          if [ -z "$SETTINGS" ]; then
+            echo "::error::settings.gradle(.kts) পাওয়া যায়নি"
+            exit 1
+          fi
+
           ROOT=$(dirname "$SETTINGS")
           echo "প্রজেক্ট ফোল্ডার: $ROOT"
           echo "PROJECT_ROOT=$ROOT" >> "$GITHUB_ENV"
 
       - name: Setup Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
-        with:
-          accept-android-sdk-licenses: true
 
       - name: Install SDK packages
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Setup Gradle 8.9
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "8.9"
+
+      - name: Check project files
+        working-directory: ${{ env.PROJECT_ROOT }}
+        run: |
+          ls -la
+          test -f app/build.gradle.kts || test -f app/build.gradle
 
       - name: Unit tests
         working-directory: ${{ env.PROJECT_ROOT }}
@@ -56,8 +83,9 @@ jobs:
         run: gradle :app:assembleDebug --no-daemon
 
       - name: Upload APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: ULTRON-debug-APK
-          path: ${{ env.PROJECT_ROOT }}/app/build/outputs/apk/debug/app-debug.apk
+          name: HASAN-AI-debug-APK
+          path: ${{ env.PROJECT_ROOT }}/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+          retention-days: 7
